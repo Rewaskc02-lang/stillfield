@@ -37,6 +37,29 @@ test('explicit paths: fails the job on a failing clip and writes SARIF, summary 
   assert.equal(sarif.runs[0].results[0].ruleId, 'general-flash');
 });
 
+test('explicit paths report missing files and unmatched patterns', async () => {
+  const dir = join(OUT, 'action-missing');
+  mkdirSync(dir, { recursive: true });
+  const missing = runAction(dir, { INPUT_PATHS: 'flsh.gif' });
+  assert.equal(missing.code, 2, missing.stdout + missing.stderr);
+  assert.match(missing.stdout, /flsh\.gif/);
+
+  copyFileSync(await writeClip('pass-slow-fade', '.gif'), join(dir, 'flash.gif'));
+  const partial = runAction(dir, { INPUT_PATHS: 'flash.gif\nmissing-*.gif' });
+  assert.equal(partial.code, 2, partial.stdout + partial.stderr);
+  assert.match(partial.stdout, /missing-\*\.gif/);
+});
+
+test('explicit paths prefer literal files with glob characters in their names', async () => {
+  const dir = join(OUT, 'action-literal');
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(await writeClip('pass-slow-fade', '.gif'), join(dir, 'flash [1].gif'));
+  const r = runAction(dir, { INPUT_PATHS: 'flash [1].gif' });
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /PASS flash \[1\]\.gif/);
+  assert.match(r.output, /verdict=pass/);
+});
+
 test('changed files mode: screens only media added by the last commit of a pull request', async () => {
   const dir = join(OUT, 'action-repo');
   rmSync(dir, { recursive: true, force: true });
